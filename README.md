@@ -90,6 +90,9 @@ Use `/goal <objective>` to activate Goal mode. `/goal` opens its manager and set
 | `Ctrl+O` | Toggle grouped tool output between collapsed and fully expanded |
 | `Ctrl+Q` | Toggle collapsed layout: one line for the whole group ↔ group tree (same on Mac and Windows) |
 | `Ctrl+B` | Detach a running foreground agent, or foreground Bash when no agent can be detached |
+| `Ctrl+Enter` | From the main editor, background all foreground Bash tasks and agents, then submit a nonempty draft normally; with an empty draft, release already queued prompts without submitting again |
+
+After a submitted message is queued behind foreground work, a subtle **Ctrl+Enter to send now** helper appears above the editor near the queued-message area. It stays hidden while merely typing and disappears when the queue clears or foreground work finishes or detaches; the repeat-paste hint remains independent. With an empty draft and no foreground work, Ctrl+Enter does nothing.
 
 `Ctrl+O` uses Pi's configurable `app.tools.expand` action. Toolkit uses **Ctrl+Q** for layout cycling on every platform, without Option/Meta or function-key configuration. The former Alt+O and F6 layout bindings are removed. With Compact tools enabled, Ctrl+Q takes precedence over Pi's default Windows/WSL follow-up shortcut; it cycles the layout instead of queuing a message.
 

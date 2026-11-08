@@ -28,6 +28,7 @@ import {
 	matchesKey,
 	getKeybindings,
 	wrapTextWithAnsi,
+	truncateToWidth,
 } from "@earendil-works/pi-tui";
 import registerAskUserQuestion from "./pi-toolkit-lib/ask-user-question/register.js";
 import registerAnalytics from "./pi-toolkit-lib/analytics/register.js";
@@ -214,19 +215,21 @@ function cleanPastedText(text: string): string {
 type ToolAction = (ctx: ExtensionContext) => void;
 type ToolControls = { toggleExpanded: ToolAction; cycleCollapsed: ToolAction };
 
-class ToolkitEditor extends CustomEditor {
+export class ToolkitEditor extends CustomEditor {
 	private repeatablePaste?: RepeatablePaste;
 
 	constructor(
 		tui: EditorArgs[0],
-		theme: EditorArgs[1],
+		toolkitTheme: EditorArgs[1],
 		private readonly toolkitKeybindings: EditorArgs[2],
 		private readonly toggleTools?: () => void,
 		private readonly cycleCollapsedTools?: () => void,
 		private readonly onRepeatablePasteChange?: (visible: boolean) => void,
 		private readonly customStyling = true,
+		private readonly backgroundForeground?: () => void,
+		private readonly hasForeground?: () => boolean,
 	) {
-		super(tui, theme, toolkitKeybindings, {
+		super(tui, toolkitTheme, toolkitKeybindings, {
 			paddingX: customStyling ? TOOLKIT_EDITOR_PADDING_X : undefined,
 			embedWorkingStatus: true,
 		});
@@ -293,6 +296,24 @@ class ToolkitEditor extends CustomEditor {
 		const internals = this as unknown as PasteInternals;
 		const isPasteInput = internals.isInPaste || data.includes("\x1b[200~");
 		if (!isPasteInput) this.setRepeatablePaste(undefined);
+		if (!isPasteInput && matchesKey(data, "ctrl+enter")) {
+			if (this.disableSubmit) return;
+			if (!this.getExpandedText().trim()) {
+				// A submitted steering prompt may already be queued behind this work.
+				// Release its waiters without submitting another (empty) message.
+				if (this.hasForeground?.()) this.backgroundForeground?.();
+				return;
+			}
+			// Use Pi's native submission primitive, not sendUserMessage or a
+			// synthetic Enter (which can accept autocomplete, insert a newline,
+			// or invoke a user-rebound action). It expands pastes, clears the
+			// editor, and calls the host's onSubmit with attachments/routing intact.
+			const native = this as unknown as { submitValue?: () => void };
+			if (!this.onSubmit || typeof native.submitValue !== "function") return;
+			this.backgroundForeground?.();
+			native.submitValue();
+			return;
+		}
 		if (this.cycleCollapsedTools && matchesKey(data, TOOL_VIEW_KEY)) {
 			this.cycleCollapsedTools();
 			return;
@@ -305,7 +326,7 @@ class ToolkitEditor extends CustomEditor {
 	}
 }
 
-function registerWorkflowEditor(pi: ExtensionAPI, settings: Settings, controls?: ToolControls): void {
+function registerWorkflowEditor(pi: ExtensionAPI, settings: Settings, controls?: ToolControls, backgroundForeground?: () => void, hasForeground?: () => boolean): void {
 	let previousEditor: Parameters<ExtensionContext["ui"]["setEditorComponent"]>[0];
 	let installed = false;
 	let restoreWordDeleteAlias: (() => void) | undefined;
@@ -333,8 +354,22 @@ function registerWorkflowEditor(pi: ExtensionAPI, settings: Settings, controls?:
 					);
 				},
 				settings.customStyling,
+				backgroundForeground,
+				hasForeground,
 			));
 		installed = true;
+		let active = true;
+		ctx.ui.setWidget("ptk-queued-send-hint", (_tui, theme) => ({
+			// Read live host state on native redraws (including queue_update), not
+			// input events: those run only when queued steering reaches the agent.
+			// Pi exposes aggregate queue presence, not a queue-row renderer. Keep
+			// this beside the native queue area rather than inside the draft editor.
+			render: (width) => active && !ctx.isIdle() && ctx.hasPendingMessages() && hasForeground?.()
+				? [truncateToWidth(theme.fg("dim", " Ctrl+Enter to send now"), width)]
+				: [],
+			invalidate() {},
+			dispose() { active = false; },
+		}), { placement: "aboveEditor" });
 	});
 
 	pi.on("session_shutdown", (_event, ctx) => {
@@ -342,6 +377,7 @@ function registerWorkflowEditor(pi: ExtensionAPI, settings: Settings, controls?:
 		restoreWordDeleteAlias = undefined;
 		if (!installed) return;
 		ctx.ui.setWidget("ptk-paste-hint", undefined);
+		ctx.ui.setWidget("ptk-queued-send-hint", undefined);
 		ctx.ui.setEditorComponent(previousEditor);
 		installed = false;
 	});
@@ -828,12 +864,16 @@ export default function piToolkit(pi: ExtensionAPI): void {
 	const backgroundBash = registerBackgroundBash(pi, undefined, undefined, litePreference);
 	const toolControls = settings.compactTools ? registerCompactTools(pi, settings, backgroundBash) : undefined;
 	if (!settings.compactTools) pi.registerTool(backgroundBash);
-	registerWorkflowEditor(pi, settings, toolControls);
+	let subagents: ReturnType<typeof registerUnifiedSubagents>;
+	registerWorkflowEditor(pi, settings, toolControls, () => {
+		while (backgroundBash.backgroundForeground()) { /* release every foreground waiter */ }
+		while (subagents?.backgroundForeground()) { /* keep all agent runs alive */ }
+	}, () => backgroundBash.hasForeground() || Boolean(subagents?.hasForeground()));
 	registerFinalResponseTracking(pi);
 	registerLiteVirtualModel(pi, litePreference, () => settings.liteReasoning);
 	if (settings.dollarSkills) registerSkillLoader(pi);
 	if (settings.autoSessionTitles) registerAutomaticSessionTitles(pi, litePreference);
-	registerUnifiedSubagents(pi, backgroundBash.taskController, settings.customStyling);
+	subagents = registerUnifiedSubagents(pi, backgroundBash.taskController, settings.customStyling);
 	registerGoals(pi);
 	registerAnalytics(pi);
 

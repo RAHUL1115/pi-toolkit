@@ -387,6 +387,36 @@ describe("background bash", () => {
 		}
 	});
 
+	it("drains multiple foreground processes via the narrow callback and survives parent abort", async () => {
+		const { ctx, shutdown, tools } = harness();
+		const parent = new AbortController();
+		try {
+			const bash = tools.get("bash");
+			const ready = new Set<string>();
+			const pending = ["first", "second"].map((name) => bash.execute(name,
+				{ command: `printf '${name}-ready\\n'; sleep 1; printf '${name}-alive\\n'` }, parent.signal,
+				(update: any) => { if (update.content?.[0]?.text?.includes(`${name}-ready`)) ready.add(name); }, ctx));
+			await waitFor(() => ready.size, (size) => size === 2);
+			expect(bash.hasForeground()).toBe(true);
+			let count = 0;
+			while (bash.backgroundForeground()) count++;
+			expect(count).toBe(2);
+			expect(bash.hasForeground()).toBe(false);
+			parent.abort();
+			const detached = await Promise.all(pending);
+			expect(detached.every((r) => r.content[0].text.includes("Command moved to background"))).toBe(true);
+			const finished = await waitFor(async () => {
+				const listing = await tools.get("bash_jobs").execute("list-survivors", {});
+				return listing.details.jobs;
+			}, (jobs: any[]) => jobs.length === 2 && jobs.every((job) => job.status === "exited"));
+			for (const job of finished) {
+				const output = await tools.get("bash_output").execute("read-survivor", { job_id: job.id });
+				expect(output.content[0].text).toContain("-alive");
+			}
+			expect(bash.backgroundForeground()).toBe(false);
+		} finally { await shutdown(); }
+	});
+
 	it("preserves an explicit title when a foreground process detaches", async () => {
 		const { ctx, shortcuts, shutdown, tools } = harness();
 		try {

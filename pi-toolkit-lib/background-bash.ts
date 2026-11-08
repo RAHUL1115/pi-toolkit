@@ -658,6 +658,10 @@ export class BackgroundBashManager {
 		return job;
 	}
 
+	hasForeground(): boolean {
+		return [...this.foregroundJobs.values()].some((job) => job.status === "running" && Boolean(job.foreground));
+	}
+
 	backgroundForeground(): Job | undefined {
 		const job = [...this.foregroundJobs.values()].reverse().find((candidate) => candidate.status === "running" && candidate.foreground);
 		return job ? this.background(job) : undefined;
@@ -741,6 +745,9 @@ export class BackgroundBashManager {
 }
 
 export type BackgroundBashToolDefinition = ToolDefinition<any, any, any> & {
+	/** Detach one foreground waiter without stopping its process. */
+	readonly backgroundForeground: () => boolean;
+	readonly hasForeground: () => boolean;
 	readonly taskController: BackgroundTaskController;
 	readonly taskTools: ToolDefinition<any, any, any>[];
 };
@@ -918,6 +925,8 @@ export function registerBackgroundBash(pi: ExtensionAPI, cwd = process.cwd(), au
 	});
 
 	pi.on("session_shutdown", async () => manager.stopAll());
+	Object.defineProperty(bash, "backgroundForeground", { value: () => Boolean(manager.backgroundForeground()) });
+	Object.defineProperty(bash, "hasForeground", { value: () => manager.hasForeground() });
 	Object.defineProperty(bash, "taskController", { value: tasks });
 	Object.defineProperty(bash, "taskTools", { value: taskTools });
 	return bash as unknown as BackgroundBashToolDefinition;

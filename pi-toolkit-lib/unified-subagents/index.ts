@@ -333,7 +333,13 @@ export function workflowSettingSnapshot(pinned: boolean, enabled: boolean): bool
   return pinned ? enabled : undefined;
 }
 
-export function registerUnifiedSubagents(pi: ExtensionAPI, tasks?: BackgroundTaskController, customStyling = true): void {
+export interface ForegroundAgentController {
+  /** Detach one foreground waiter without aborting its agent run. */
+  backgroundForeground(): boolean;
+  hasForeground(): boolean;
+}
+
+export function registerUnifiedSubagents(pi: ExtensionAPI, tasks?: BackgroundTaskController, customStyling = true): ForegroundAgentController | undefined {
   // Child AgentSessions load normal extensions. Re-entering this extension there
   // would create another manager and leak handlers. Nested orchestration is
   // injected as scoped custom tools by the existing manager instead.
@@ -4156,4 +4162,8 @@ Write the file using the write tool. Only write the file, nothing else.`;
   };
 
   fleet.setWorkflowSource(fleetWorkflows, id => openWorkflowFromFleet(id, workflowMenuDeps));
+  return {
+    backgroundForeground: () => Boolean(manager.backgroundForeground()),
+    hasForeground: () => manager.hasForeground(),
+  };
 }

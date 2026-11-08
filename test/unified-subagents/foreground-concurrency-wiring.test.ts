@@ -47,9 +47,9 @@ function boot(settings: Record<string, unknown> = {}) {
     settings: { outputTranscript: false, maxConcurrentForeground: 1, ...settings },
   });
   const b = makePi();
-  subagentsExtension(b.pi);
+  const foregroundController = subagentsExtension(b.pi);
   booted = b.lifecycle;
-  return b;
+  return { ...b, foregroundController };
 }
 
 /** Runs that settle only when their resolver is called, keyed by prompt. */
@@ -90,6 +90,37 @@ function callForeground(tools: Map<string, any>, prompt: string, opts: {
 }
 
 describe("maxConcurrentForeground, through the Agent tool", () => {
+  it("drains all foreground calls through the registration controller without aborting live runs", async () => {
+    const { tools, foregroundController } = boot({ maxConcurrentForeground: 0 });
+    const resolvers = controllableRuns();
+    const signals: AbortSignal[] = [];
+    const implementation = vi.mocked(runAgent).getMockImplementation()!;
+    vi.mocked(runAgent).mockImplementation((...args) => {
+      signals.push(args[3].signal!);
+      return implementation(...args);
+    });
+    const parent = new AbortController();
+    const pending = [callForeground(tools, "alpha", { signal: parent.signal }),
+      callForeground(tools, "beta", { signal: parent.signal })];
+    await flush();
+    expect(resolvers.size).toBe(2);
+    expect(foregroundController?.hasForeground()).toBe(true);
+    let detached = 0;
+    while (foregroundController?.backgroundForeground()) detached++;
+    expect(detached).toBe(2);
+    expect(foregroundController?.hasForeground()).toBe(false);
+    const results = await Promise.all(pending);
+    expect(results.every(r => !r.isError)).toBe(true);
+    parent.abort();
+    expect(signals).toHaveLength(2);
+    expect(signals.every(signal => !signal.aborted)).toBe(true);
+    resolvers.get("alpha")!();
+    resolvers.get("beta")!();
+    await flush();
+    expect(runAgent).toHaveBeenCalledTimes(2); // no cancellation/restart
+    expect(foregroundController?.backgroundForeground()).toBe(false);
+  });
+
   it("runs blocking calls one at a time and returns each its own result", async () => {
     const { tools } = boot();
     const resolvers = controllableRuns();

@@ -325,11 +325,17 @@ export class AgentManager {
       : this.maxConcurrentForeground === 0 || this.runningForeground < this.maxConcurrentForeground;
   }
 
+  hasForeground(): boolean {
+    return this.listAgents().some(candidate => this.foregroundWaiters.has(candidate.id)
+      && candidate.status === "running" && candidate.isBackground === false && isTopLevelAgent(candidate));
+  }
+
   /** Move the newest blocking foreground agent into the background. */
   backgroundForeground(id?: string): AgentRecord | undefined {
     const record = id
       ? this.agents.get(id)
-      : this.listAgents().find(candidate => this.foregroundWaiters.has(candidate.id));
+      : this.listAgents().find(candidate => this.foregroundWaiters.has(candidate.id)
+        && candidate.status === "running" && candidate.isBackground === false && isTopLevelAgent(candidate));
     if (
       !record
       || !isTopLevelAgent(record)

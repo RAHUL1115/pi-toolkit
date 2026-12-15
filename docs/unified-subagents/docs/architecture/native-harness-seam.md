@@ -7,6 +7,7 @@ Keep `tintinweb/pi-subagents` easy to merge while this fork adds Claude Code, Co
 ## Deep modules
 
 - `src/harness-resolution.ts` is the policy module. Its single `resolveHarnessInvocation()` interface owns harness precedence, trust, feature validation, model routing, scope checks, RPC alias normalization, and UI invocation metadata.
+- `src/native-model-routing.ts` recognizes Claude/GPT/Codex families and checks external installations without launching processes. The resolver uses it only after a caller-supplied model misses one snapshot of Pi's available catalog; explicit harnesses and agent-file model pins retain their existing behavior.
 - `src/backend.ts` is the execution seam. Its local manifest maps a resolved harness ID to a `SubagentBackend` adapter.
 - `src/backends/*.ts` are adapters. They translate one native runtime into the shared `SubagentSession` interface.
 - `src/agent-manager.ts` remains lifecycle-only: queueing, worktrees, transcripts, status, abort, and cleanup.

@@ -92,6 +92,25 @@ describe("toolDescriptionMode", () => {
     rmSync(hermeticAgentDir, { recursive: true, force: true });
   });
 
+  it.each(["full", "compact", "custom"])("keeps catalog-first ask-model routing in %s mode", mode => {
+    const tools = setup({ toolDescriptionMode: mode }, () => {
+      if (mode === "custom") writeFileSync(join(tmpDir, ".pi", "agent-tool-description.md"), "Custom agent instructions.");
+    });
+    const agent = tools.get("Agent");
+    expect(agent.description).toContain('For "ask Opus"');
+    expect(agent.description).toContain('"Ask/use Claude/Codex" forces external');
+    const routing = agent.promptGuidelines.join("\n");
+    expect(routing).toContain('"use Claude, ask Opus" means harness: "claude", model: "opus"');
+    expect(routing).toContain('"ask Codex"');
+    expect(routing).toContain("using its native configured default");
+    expect(routing).toContain("newest standard family version");
+    expect(routing).toContain("explicit versions must never be upgraded or substituted");
+    expect(agent.description).toContain("Pi catalog first");
+    expect(agent.promptGuidelines.join("\n")).toContain('leaving harness unset');
+    expect(agent.parameters.properties.model.description).toContain("available catalog first");
+    expect(agent.parameters.properties.harness.description).toContain("Omit for catalog-first");
+  });
+
   it("defaults to the full description", () => {
     const tools = setup();
     const desc: string = tools.get("Agent").description;

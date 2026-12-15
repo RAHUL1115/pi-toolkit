@@ -160,6 +160,33 @@ function selectValues(option: SessionConfigOption): string[] {
   return option.options.flatMap((entry) => "options" in entry ? entry.options.map((item) => item.value) : [entry.value]);
 }
 
+/** Resolve family aliases from this Codex session, excluding specialized variants. */
+export function resolveCodexModelSelection(input: string | undefined, options: SessionConfigOption[]): string | undefined {
+  const alias = /^(sol|astra)(?:[\s-]+(\d+(?:\.\d+)*))?$/i.exec(input?.trim() ?? "");
+  if (!alias) return input;
+  const family = alias[1].toLowerCase();
+  const requestedVersion = alias[2];
+  const option = options.find(entry => entry.category === "model" || entry.id === "model");
+  const available = option ? selectValues(option) : [];
+  const candidates = available.flatMap(value => {
+    const match = /^gpt-(\d+(?:\.\d+)*)-(sol|astra)$/i.exec(value);
+    return match?.[2].toLowerCase() === family && (!requestedVersion || match[1] === requestedVersion)
+      ? [{ value, version: match[1].split(".").map(Number) }]
+      : [];
+  });
+  candidates.sort((a, b) => {
+    for (let i = 0; i < Math.max(a.version.length, b.version.length); i++) {
+      const difference = (b.version[i] ?? 0) - (a.version[i] ?? 0);
+      if (difference) return difference;
+    }
+    return a.value.localeCompare(b.value);
+  });
+  if (!candidates.length) {
+    throw new Error(`Codex ACP has no standard ${family}${requestedVersion ? ` ${requestedVersion}` : ""} model. Available: ${available.join(", ") || "none"}.`);
+  }
+  return candidates[0].value;
+}
+
 async function setConfigOption(
   context: ClientContext,
   session: ActiveSession,
@@ -496,9 +523,11 @@ export function createCodexBackend(dependencies: CodexBackendDependencies): Suba
         const parsedModel = splitModelHint(options.modelHint);
         const effort = reasoningEffort(options.thinkingLevel) ?? parsedModel.effort;
         let configOptions = activeSession.newSessionResponse.configOptions ?? [];
-        configOptions = await setConfigOption(context, activeSession, configOptions, "model", parsedModel.model);
+        const selectedModel = resolveCodexModelSelection(parsedModel.model, configOptions);
+        configOptions = await setConfigOption(context, activeSession, configOptions, "model", selectedModel);
         await setConfigOption(context, activeSession, configOptions, "thought_level", effort);
-        state.model = parsedModel.model ?? state.model;
+        const modelOption = configOptions.find(entry => entry.category === "model" || entry.id === "model");
+        state.model = selectedModel ?? (modelOption?.type === "select" ? modelOption.currentValue : undefined) ?? state.model;
 
         session = {
           messages,

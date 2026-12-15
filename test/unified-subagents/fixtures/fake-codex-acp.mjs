@@ -17,6 +17,7 @@ const configOptions = () => [
     options: [
       { value: "gpt-5.4", name: "GPT-5.4" },
       { value: "gpt-5.4-mini", name: "GPT-5.4 Mini" },
+      ...["gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.1-astra", "gpt-6.2-astra"].map(value => ({ value, name: value })),
     ],
   },
   {

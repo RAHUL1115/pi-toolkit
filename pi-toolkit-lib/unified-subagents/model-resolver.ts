@@ -43,6 +43,11 @@ export function resolveModel(
 ): any | string {
   // Available models (those with auth configured)
   const all = (registry.getAvailable?.() ?? registry.getAll()) as ModelEntry[];
+  return resolveFromCatalog(input, registry, all);
+}
+
+/** Reuse the same catalog snapshot when retrying a provider-qualified query. */
+function resolveFromCatalog(input: string, registry: ModelRegistry, all: ModelEntry[]): any | string {
   const availableSet = new Set(all.map(m => `${m.provider}/${m.id}`.toLowerCase()));
 
   // 1. Exact match: "provider/modelId" — only if available (has auth)
@@ -105,7 +110,7 @@ export function resolveModel(
   // named provider is preferred when present; this only kicks in when it isn't,
   // so the same model from another provider beats falling back to "inherit".
   if (slashIdx !== -1) {
-    const bare = resolveModel(input.slice(slashIdx + 1), registry);
+    const bare = resolveFromCatalog(input.slice(slashIdx + 1), registry, all);
     if (typeof bare !== "string") return bare;
   }
 

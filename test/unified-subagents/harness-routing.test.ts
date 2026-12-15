@@ -40,6 +40,12 @@ import { claudeBackend } from "../../pi-toolkit-lib/unified-subagents/backends/c
 import { codexBackend } from "../../pi-toolkit-lib/unified-subagents/backends/codex.js";
 import { resolveAgyModelHint, resolveClaudeModelHint, resolveCodexModelHint } from "../../pi-toolkit-lib/unified-subagents/harness-resolution.js";
 import { getLightModelChoices, registerUnifiedSubagents as subagentsExtension } from "../../pi-toolkit-lib/unified-subagents/index.js";
+import { nativeHarnessUnavailableReason } from "../../pi-toolkit-lib/unified-subagents/native-model-routing.js";
+
+vi.mock("../../pi-toolkit-lib/unified-subagents/native-model-routing.js", async importOriginal => ({
+  ...await importOriginal<typeof import("../../pi-toolkit-lib/unified-subagents/native-model-routing.js")>(),
+  nativeHarnessUnavailableReason: vi.fn(() => undefined),
+}));
 import type { AgentRecord } from "../../pi-toolkit-lib/unified-subagents/types.js";
 import { AgentListViewer } from "../../pi-toolkit-lib/unified-subagents/ui/agent-list-viewer.js";
 
@@ -190,6 +196,79 @@ describe("Agent tool harness routing", () => {
     rmSync(agentDir, { recursive: true, force: true });
     vi.useRealTimers();
     vi.clearAllMocks();
+  });
+
+  it.each([
+    ["opus", "claude", "opus"],
+    ["gpt-6.1-sol", "codex", "gpt-6.1-sol"],
+    ["codex", "codex", undefined],
+  ])("spawns exactly one external agent for missing catalog model %s", async (model, harness, modelHint) => {
+    const { pi, tools, lifecycle } = makePi();
+    subagentsExtension(pi as unknown as ExtensionAPI);
+    const context = makeCtx(cwd);
+    const result = await tools.get("Agent").execute("route", {
+      prompt: "Assess this implementation and explain the trade-offs.",
+      description: "Assess implementation", subagent_type: "general-purpose", model, run_in_background: false,
+    }, undefined, undefined, context);
+    const selected = harness === "claude" ? claudeBackend : codexBackend;
+    const other = harness === "claude" ? codexBackend : claudeBackend;
+    expect(textOf(result)).toContain(`${harness} done`);
+    expect(selected.run).toHaveBeenCalledOnce();
+    expect(selected.run).toHaveBeenCalledWith(expect.anything(), "general-purpose", expect.any(String),
+      expect.objectContaining({ modelHint, trusted: true }));
+    expect(other.run).not.toHaveBeenCalled();
+    expect(runAgent).not.toHaveBeenCalled();
+    expect(context.modelRegistry.getAvailable).toHaveBeenCalledTimes(1);
+    expect(nativeHarnessUnavailableReason).toHaveBeenCalledExactlyOnceWith(harness, context.cwd);
+    expect(context.ui.notify).not.toHaveBeenCalledWith(expect.any(String), "warning");
+    await lifecycle.get("session_shutdown")?.({}, context);
+  });
+
+  it.each([
+    ["claude", "opus", "opus"], ["codex", "sol", "sol"], ["codex", "astra", "astra"],
+    ["claude", undefined, undefined], ["codex", undefined, undefined],
+    ["codex", "gpt-6.1-sol", "gpt-6.1-sol"],
+  ] as const)("forces explicit external %s / %s even when Pi has matching models", async (harness, model, modelHint) => {
+    const { pi, tools, lifecycle } = makePi();
+    subagentsExtension(pi as unknown as ExtensionAPI);
+    const context = makeCtx(cwd);
+    vi.mocked(context.modelRegistry.getAvailable).mockReturnValue([
+      { provider: "anthropic", id: "claude-opus-4-6", name: "Claude Opus" },
+      { provider: "openai", id: "gpt-6.1-sol", name: "Sol" },
+    ] as any);
+    const result = await tools.get("Agent").execute("explicit", {
+      prompt: "Say hello.", description: "External model greeting", subagent_type: "general-purpose",
+      harness, ...(model ? { model } : {}), run_in_background: false,
+    }, undefined, undefined, context);
+    expect(textOf(result)).toContain(`${harness} done`);
+    const selected = harness === "claude" ? claudeBackend : codexBackend;
+    expect(selected.run).toHaveBeenCalledOnce();
+    expect(selected.run).toHaveBeenCalledWith(expect.anything(), "general-purpose", expect.any(String),
+      expect.objectContaining({ model: undefined, modelHint, trusted: true }));
+    expect(runAgent).not.toHaveBeenCalled();
+    expect(context.modelRegistry.getAvailable).not.toHaveBeenCalled();
+    expect(context.ui.notify).not.toHaveBeenCalledWith(expect.any(String), "warning");
+    await lifecycle.get("session_shutdown")?.({}, context);
+  });
+
+  it("spawns Pi once for a catalog Opus match without probing or spawning external agents", async () => {
+    const { pi, tools, lifecycle } = makePi();
+    subagentsExtension(pi as unknown as ExtensionAPI);
+    const context = makeCtx(cwd);
+    const opus = { provider: "anthropic", id: "claude-opus-4-6", name: "Claude Opus 4.6" };
+    vi.mocked(context.modelRegistry.getAvailable).mockReturnValue([opus] as any);
+    vi.mocked(context.modelRegistry.find).mockReturnValue(opus as any);
+    const result = await tools.get("Agent").execute("route", {
+      prompt: "Assess the implementation.", description: "Assess implementation",
+      subagent_type: "general-purpose", model: "opus", run_in_background: false,
+    }, undefined, undefined, context);
+    expect(textOf(result)).toContain("pi done");
+    expect(runAgent).toHaveBeenCalledOnce();
+    expect(claudeBackend.run).not.toHaveBeenCalled();
+    expect(codexBackend.run).not.toHaveBeenCalled();
+    expect(nativeHarnessUnavailableReason).not.toHaveBeenCalled();
+    expect(context.modelRegistry.getAvailable).toHaveBeenCalledTimes(1);
+    await lifecycle.get("session_shutdown")?.({}, context);
   });
 
   it("exposes harness in the existing schema and defaults omitted calls to Pi", async () => {

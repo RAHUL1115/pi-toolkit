@@ -1,9 +1,10 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import type { SessionConfigOption } from "@agentclientprotocol/sdk";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
 import type { BackendRunOptions, SubagentSession } from "../../pi-toolkit-lib/unified-subagents/backend.js";
-import { createCodexBackend } from "../../pi-toolkit-lib/unified-subagents/backends/codex.js";
+import { createCodexBackend, resolveCodexModelSelection } from "../../pi-toolkit-lib/unified-subagents/backends/codex.js";
 import { DEFAULT_AGENTS } from "../../pi-toolkit-lib/unified-subagents/default-agents.js";
 import type { AgentConfig } from "../../pi-toolkit-lib/unified-subagents/types.js";
 
@@ -32,7 +33,63 @@ function options(overrides: Partial<BackendRunOptions> = {}): BackendRunOptions 
   return { pi, trusted: true, ...overrides };
 }
 
+describe("Codex native model families", () => {
+  const models = ["gpt-6.9-sol", "gpt-6.10-sol", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.10-astra", "gpt-99-sol-healthcare", "gpt-99-astra-preview"];
+  const configOptions: SessionConfigOption[] = [{
+    id: "model", name: "Model", category: "model", type: "select", currentValue: models[0],
+    options: models.map(value => ({ value, name: value })),
+  }];
+
+  it.each([["sol", "gpt-6.10-sol"], ["ASTRA", "gpt-6.10-astra"]])("selects newest standard %s numerically", (input, expected) => {
+    expect(resolveCodexModelSelection(input, configOptions)).toBe(expected);
+  });
+
+  it.each([
+    ["sol 6.1", "gpt-6.1-sol"], ["sol-6.1", "gpt-6.1-sol"], ["astra 6.2", "gpt-6.2-astra"],
+    ["gpt-6.1-sol", "gpt-6.1-sol"], ["gpt-6.2-astra", "gpt-6.2-astra"],
+  ])("preserves explicit version %s", (input, expected) => {
+    expect(resolveCodexModelSelection(input, configOptions)).toBe(expected);
+  });
+
+  it("fails instead of substituting another version or specialized variant", () => {
+    expect(() => resolveCodexModelSelection("sol 6.3", configOptions)).toThrow("no standard sol 6.3 model");
+    expect(() => resolveCodexModelSelection("sol", [{ ...configOptions[0], options: [{ value: "gpt-99-sol-healthcare", name: "Healthcare" }] } as SessionConfigOption]))
+      .toThrow("no standard sol model");
+    expect(() => resolveCodexModelSelection("astra", [])).toThrow("no standard astra model");
+  });
+
+  it("leaves exact IDs and the configured default unchanged", () => {
+    expect(resolveCodexModelSelection(undefined, configOptions)).toBeUndefined();
+    expect(resolveCodexModelSelection("gpt-5.4-mini", configOptions)).toBe("gpt-5.4-mini");
+  });
+});
+
 describe("Codex ACP backend", () => {
+  it("uses the native configured default when no model is requested", async () => {
+    const result = await backend().run(ctx, "general-purpose", "do work", options());
+    expect(result.failure).toBeUndefined();
+    expect(result.responseText).toBe("codex done (gpt-5.4, medium)");
+    const assistant = result.session.messages.find(message => message.role === "assistant");
+    expect(assistant?.role === "assistant" && assistant.model).toBe("gpt-5.4");
+  });
+
+  it.each([
+    ["sol", "gpt-6.2-sol"], ["astra", "gpt-6.2-astra"],
+    ["sol 6.1", "gpt-6.1-sol"], ["gpt-6.1-astra", "gpt-6.1-astra"],
+  ])("uses Codex's session catalog for %s", async (modelHint, expected) => {
+    const result = await backend().run(ctx, "general-purpose", "do work", options({ modelHint }));
+    expect(result.failure).toBeUndefined();
+    expect(result.responseText).toBe(`codex done (${expected}, medium)`);
+    const assistant = result.session.messages.find(message => message.role === "assistant");
+    expect(assistant?.role === "assistant" && assistant.model).toBe(expected);
+  });
+
+  it.each(["sol 99", "gpt-99-sol"])("rejects unavailable version %s before submitting a prompt", async modelHint => {
+    const onToolActivity = vi.fn();
+    await expect(backend().run(ctx, "general-purpose", "do work", options({ modelHint, onToolActivity })))
+      .rejects.toThrow(modelHint.startsWith("gpt-") ? "does not support" : "no standard sol 99 model");
+    expect(onToolActivity).not.toHaveBeenCalled();
+  });
   it("streams ACP text, thought, tools, usage, and native config", async () => {
     const onTextDelta = vi.fn();
     const onToolActivity = vi.fn();

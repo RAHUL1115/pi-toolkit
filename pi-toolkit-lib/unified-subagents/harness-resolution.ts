@@ -4,6 +4,7 @@ import { BULK_READER } from "./economy.js";
 import { resolveAgentInvocationConfig } from "./invocation-config.js";
 import { describeModel, resolveModel } from "./model-resolver.js";
 import { checkModelScope } from "./model-scope.js";
+import { inferNativeModel, nativeHarnessUnavailableReason } from "./native-model-routing.js";
 import type {
   AgentConfig,
   AgentHarness,
@@ -76,11 +77,13 @@ function resolveNativeModelHint(
 }
 
 export function resolveClaudeModelHint(input?: string): string | undefined {
-  return resolveNativeModelHint(input, "Claude", "anthropic");
+  const model = resolveNativeModelHint(input, "Claude", "anthropic");
+  return model?.trim().toLowerCase() === "claude" ? undefined : model;
 }
 
 export function resolveCodexModelHint(input?: string): string | undefined {
-  return resolveNativeModelHint(input, "Codex", "openai");
+  const model = resolveNativeModelHint(input, "Codex", "openai");
+  return model?.trim().toLowerCase() === "codex" ? undefined : model;
 }
 
 export function resolveAgyModelHint(input?: string): string | undefined {
@@ -118,7 +121,16 @@ export function resolveHarnessInvocation({
     isolated: params.isolated,
     isolation: params.isolation,
   }, { worktreeAllowed, defaultRunInBackground });
-  const harness = resumeHarness ?? resolved.harness;
+  let harness = resumeHarness ?? resolved.harness;
+  // One catalog resolution before spawning. Explicit harnesses, frontmatter
+  // model pins, and resumed sessions retain their existing routing semantics.
+  const automatic = resumeHarness === undefined && config?.harness === undefined
+    && rawHarness === undefined && resolved.modelFromParams && resolved.modelInput !== undefined;
+  const catalogModel = automatic ? resolveModel(resolved.modelInput!, ctx.modelRegistry) : undefined;
+  const inferred = automatic && typeof catalogModel === "string"
+    ? inferNativeModel(resolved.modelInput!)
+    : undefined;
+  if (inferred) harness = inferred.harness;
   const nativeName = harness === "claude" ? "Claude" : harness === "codex" ? "Codex ACP" : "Agy";
 
   if (harness !== "pi") {
@@ -146,9 +158,13 @@ export function resolveHarnessInvocation({
   let model = harness === "pi" ? ctx.model : undefined;
   let modelHint: string | undefined;
   const warnings: string[] = [];
+  if (inferred) {
+    const unavailable = nativeHarnessUnavailableReason(inferred.harness, typeof params.cwd === "string" ? params.cwd : ctx.cwd);
+    if (unavailable) throw new Error(`No available Pi model matched "${resolved.modelInput}". ${unavailable}`);
+  }
   if (harness === "pi") {
     if (resolved.modelInput) {
-      const candidate = resolveModel(resolved.modelInput, ctx.modelRegistry);
+      const candidate = catalogModel ?? resolveModel(resolved.modelInput, ctx.modelRegistry);
       if (typeof candidate === "string") {
         if (resolved.modelFromParams || config?.name === BULK_READER) throw new Error(candidate);
       } else {
@@ -172,11 +188,13 @@ export function resolveHarnessInvocation({
     if (params.model && typeof params.model !== "string" && !config?.model) {
       throw new Error(`${nativeName} harness requires a native model ID string, not a Pi Model object.`);
     }
-    modelHint = harness === "claude"
-      ? resolveClaudeModelHint(resolved.modelInput)
-      : harness === "codex"
-        ? resolveCodexModelHint(resolved.modelInput)
-        : resolveAgyModelHint(resolved.modelInput);
+    modelHint = inferred
+      ? inferred.modelHint
+      : harness === "claude"
+        ? resolveClaudeModelHint(resolved.modelInput)
+        : harness === "codex"
+          ? resolveCodexModelHint(resolved.modelInput)
+          : resolveAgyModelHint(resolved.modelInput);
   }
 
   const described = harness === "pi" && model

@@ -305,6 +305,7 @@ export function createWorkflowHost(deps: WorkflowHostOptions): WorkflowHost {
             // never queued behind it.
             ...(deps.workflowId !== undefined ? { workflowId: deps.workflowId } : {}),
             harness: resolved.harness,
+            ...(config !== undefined ? { agentConfig: config } : {}),
             ...(resolved.model !== undefined ? { model: resolved.model } : {}),
             ...(resolved.modelHint !== undefined ? { modelHint: resolved.modelHint } : {}),
             ...(resolved.trusted !== undefined ? { trusted: resolved.trusted } : {}),

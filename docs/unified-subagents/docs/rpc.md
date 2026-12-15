@@ -23,7 +23,8 @@ The payload is `{ requestId, type, prompt, options }`. The top-level dispatcher 
 
 - Agent frontmatter controls harness/model precedence.
 - Pi models use the existing registry and `scopeModels` checks. An out-of-scope caller choice fails; user-authored pins follow the existing warning policy.
-- Native harness model IDs are not fed into Pi's model registry. Native trust and capability checks still apply.
+- With no explicit harness or agent-file harness/model pin, a caller-supplied model resolves against one available Pi catalog snapshot. A miss for a recognized Claude/GPT/Codex model checks the relevant external adapter installation once and selects it before spawning. Unknown models and missing installations fail without trial spawns.
+- Explicit native-harness model IDs bypass Pi's model registry. Native trust and capability checks apply to both explicit and automatically selected adapters.
 - Pi, Claude Code, Codex, and Agy continue using their existing adapters.
 - Existing worktree settings, isolation, inherited-context, and turn-limit rules are unchanged.
 

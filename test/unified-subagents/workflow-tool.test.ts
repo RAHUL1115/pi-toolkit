@@ -21,9 +21,15 @@ import { initTheme } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentManager } from "../../pi-toolkit-lib/unified-subagents/agent-manager.js";
 import { SUBAGENT_TOOL_NAMES } from "../../pi-toolkit-lib/unified-subagents/agent-runner.js";
-import { NO_FALLBACK, registerAgents, setFallbackSubagent } from "../../pi-toolkit-lib/unified-subagents/agent-types.js";
+import { getAgentConfig, NO_FALLBACK, registerAgents, setFallbackSubagent } from "../../pi-toolkit-lib/unified-subagents/agent-types.js";
 import { registerUnifiedSubagents as subagentsExtension, WORKFLOW_ENTRY_TYPE, WORKFLOW_FILE_FLAG } from "../../pi-toolkit-lib/unified-subagents/index.js";
 import { isScopeModelsEnabled, setScopeModelsEnabled } from "../../pi-toolkit-lib/unified-subagents/model-scope.js";
+import { nativeHarnessUnavailableReason } from "../../pi-toolkit-lib/unified-subagents/native-model-routing.js";
+
+vi.mock("../../pi-toolkit-lib/unified-subagents/native-model-routing.js", async importOriginal => ({
+  ...await importOriginal<typeof import("../../pi-toolkit-lib/unified-subagents/native-model-routing.js")>(),
+  nativeHarnessUnavailableReason: vi.fn(() => undefined),
+}));
 import type { AgentRecord } from "../../pi-toolkit-lib/unified-subagents/types.js";
 import { createWorkflowHost } from "../../pi-toolkit-lib/unified-subagents/workflow/host.js";
 import { compileJsonSchema } from "../../pi-toolkit-lib/unified-subagents/workflow/json-schema.js";
@@ -135,6 +141,24 @@ describe("createWorkflowHost — spawn mapping", () => {
     // The label is the child's display description, so the fleet list and the
     // workflow tree name the same agent the same way.
     expect(options.description).toBe("review:bugs");
+  });
+
+  it.each([undefined, "claude"] as const)("preserves Explore restrictions for a workflow Claude adapter (harness: %s)", async harness => {
+    vi.mocked(nativeHarnessUnavailableReason).mockClear();
+    const stub = stubManager(() => record({ harness: "claude" }));
+    const context = ctx({ isProjectTrusted: () => true });
+    const host = createWorkflowHost({ pi: {} as any, ctx: context, manager: stub.manager });
+    const result = await host.spawnAgent(request({ agentType: "Explore", model: "opus", ...(harness ? { harness } : {}) }));
+    expect(result.ok).toBe(true);
+    const options = stub.spawnAndWait.mock.calls[0][4];
+    const config = getAgentConfig("Explore");
+    expect(options).toMatchObject({ harness: "claude", modelHint: "opus", trusted: true, agentConfig: config });
+    expect(options.agentConfig).toBe(config);
+    expect(config.builtinToolNames).not.toContain("write");
+    expect(config.builtinToolNames).not.toContain("edit");
+    expect(stub.spawnAndWait).toHaveBeenCalledTimes(1);
+    expect(context.modelRegistry.getAvailable).toHaveBeenCalledTimes(harness ? 0 : 1);
+    expect(nativeHarnessUnavailableReason).toHaveBeenCalledTimes(harness ? 0 : 1);
   });
 
   it("passes isolation and the run's abort signal down to the spawn", async () => {

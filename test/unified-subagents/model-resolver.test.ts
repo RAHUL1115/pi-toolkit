@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { describeModel, type ModelRegistry, resolveModel } from "../../pi-toolkit-lib/unified-subagents/model-resolver.js";
 
 // Mock model entries matching typical pi model registry shape
@@ -23,6 +23,14 @@ function makeRegistry(models = MODELS, available?: typeof MODELS): ModelRegistry
 }
 
 describe("resolveModel", () => {
+  it("reads one catalog snapshot even when a provider-qualified query retries the bare model", () => {
+    const registry = makeRegistry();
+    registry.getAvailable = vi.fn(() => MODELS);
+    expect(resolveModel("missing/opus", registry)).toEqual(MODELS[0]);
+    expect(registry.getAvailable).toHaveBeenCalledTimes(1);
+    expect(resolveModel("anthropic/nonexistent", registry)).toContain("Model not found");
+    expect(registry.getAvailable).toHaveBeenCalledTimes(2);
+  });
   describe("exact match (provider/modelId)", () => {
     it("resolves exact provider/modelId", () => {
       const result = resolveModel("anthropic/claude-opus-4-6", makeRegistry());

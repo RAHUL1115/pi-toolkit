@@ -36,6 +36,7 @@ import { describeMention, handleBase, isReservedHandle, parseMention, resolveHan
 import { runMentionClone } from "./mention-clone.js";
 import { type ModelRegistry, resolveModel } from "./model-resolver.js";
 import { isScopeModelsEnabled, setScopeModelsEnabled } from "./model-scope.js";
+import { MODEL_PARAMETER_DESCRIPTION, MODEL_ROUTING_GUIDANCE } from "./native-model-routing.js";
 import { getMaxSubagentDepth, setMaxSubagentDepth } from "./nested-tools.js";
 import { createOutputFilePath, ensureOutputFile, getOutputTranscriptDefault, sessionTaskDir, setOutputTranscriptDefault, streamToOutputFile, writeInitialEntry } from "./output-file.js";
 import { SubagentScheduler } from "./schedule.js";
@@ -1561,7 +1562,7 @@ Custom agents: .pi/agents/<name>.md (project) or ${getAgentDir()}/agents/<name>.
 Notes:
 - description: 3-5 words (shown in UI). Prompts must be self-contained — the agent has not seen this conversation.
 - Parallel work: one message, multiple Agent calls — they run concurrently.
-- Subagents start in the foreground by default and automatically move to the background after 300 seconds if still running. Pass run_in_background: true to detach immediately, or false to keep blocking until completion. Never fabricate or predict a pending agent's results — if the user asks before the notification arrives, say it's still running.
+- Foreground first; auto-background after 300 seconds. run_in_background: true detaches now; false blocks until done. Pending results are unknown: wait for the completion notification; tell the user it is still running.
 - The result is not shown to the user — summarize it for them. Verify an agent's claimed code changes before reporting work done.
 - resume continues a previous agent by ID; steer_subagent messages a running one.${isolationCompactGuideline}`;
 
@@ -1662,13 +1663,14 @@ Terse command-style prompts produce shallow, generic work.
   const agentTool = defineTool({
     name: SUBAGENT_TOOL_NAMES.AGENT,
     label: "Agent",
-    description: agentToolDescription,
+    description: `${agentToolDescription}\n\nFor "ask Opus", pass model and omit harness: Pi catalog first. "Ask/use Claude/Codex" forces external; omit model for its native default. Agent-file pins win.`,
     promptSnippet: "Launch autonomous sub-agents for complex multi-step tasks",
     promptGuidelines: [
       "Use Agent with specialized agents when the task matches an agent type's description. Subagents are valuable for parallelizing independent queries or for protecting the main context window from excessive results, but should not be used excessively when not needed. Importantly, avoid duplicating work that subagents are already doing — if you delegate research to a subagent, do not also perform the same searches yourself.",
       "For broad codebase exploration or research, spawn Agent with an appropriate subagent_type (e.g. Explore). Otherwise use direct tools (read, grep, find) when the target is already known.",
       lightModelGuidance,
-      'Use harness: "claude" for Claude Code, "codex" for OpenAI Codex, or "agy" for Antigravity CLI; omitted defaults to Pi. Custom-agent harness frontmatter overrides the tool parameter. Native harness models accept native IDs or their provider prefix (anthropic/, openai/, or agy/).',
+      MODEL_ROUTING_GUIDANCE,
+      'Explicit harness: "claude", "codex", or "agy" selects that external agent directly; "pi" forces Pi. Custom-agent harness frontmatter overrides the tool parameter. Native harness models accept native IDs or their provider prefix (anthropic/, openai/, or agy/).',
       "When an agent runs in the background, you will be notified on completion — do not poll or sleep waiting for it. Continue with other work instead.",
       "Trust but verify: an agent's summary describes intent, not outcome. When an agent writes or edits code, check the actual changes before reporting work as done.",
     ],
@@ -1690,13 +1692,13 @@ Terse command-style prompts produce shallow, generic work.
       }),
       harness: Type.Optional(
         Type.Union(AGENT_HARNESSES.map(value => Type.Literal(value)), {
-          description: 'Execution harness. Defaults to "pi". Custom-agent frontmatter overrides this parameter.',
+          description: 'Execution harness. Omit for catalog-first model routing with external Claude/Codex fallback. Set explicitly to force a harness. Custom-agent frontmatter overrides this parameter.',
         }),
       ),
       model: Type.Optional(
         Type.String({
           description:
-            'Optional model override. Accepts "provider/modelId" or fuzzy name (e.g. "haiku", "sonnet"). Omit to use the agent type\'s default.',
+            MODEL_PARAMETER_DESCRIPTION,
         }),
       ),
       thinking: Type.Optional(

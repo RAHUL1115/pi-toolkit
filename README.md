@@ -56,7 +56,6 @@ If migrating from standalone Goal or unified-subagent extensions, remove their o
 | `/agents` | View running and completed agents |
 | `/agents-options` | Manage agent types, schedules, running jobs, and settings |
 | `/goal` | Manage a session goal; start with `/goal <objective>`, or use `status`, `pause`, `resume`, `edit`, and `clear` |
-| `/economy on\|off\|stats` | Toggle the 16 KiB read-content cap; inspect reads shortened, bytes withheld, estimated tokens avoided, and bulk-reader usage. Guidance stays cache-stable and bulk-reader stays available in both modes. |
 | `/skills-clear` | Clear the active dollar-skill set |
 
 `/agents` opens the activity list directly. Agent types, schedules, settings, and the workflow inspector are under `/agents-options`; they are not submenus of `/agents`.
@@ -74,6 +73,8 @@ If migrating from standalone Goal or unified-subagent extensions, remove their o
 Tool visibility is not permission to activate Goal mode, compact proactively, or start a multi-agent workflow. Each tool retains its own consent and safety contract.
 
 The old `/ptk-settings` and `/ptk-workflow-settings` names are intentionally removed.
+
+[Economical reading guidance](docs/unified-subagents/reading-policy.md) is always on: search first, use targeted reads, and prioritize correctness and required full-file coverage. Native read limits/results stay unchanged; there is no `/economy` switch or statistics command. The reserved `bulk-reader` remains available with its independent 8 KiB result boundary.
 
 ## Goals
 
@@ -426,15 +427,17 @@ npm run build
 npm test
 ```
 
-`npm test` runs the real grouped-renderer check followed by the full Vitest suite. For a focused iteration, run from the repository directory:
+`npm test` runs the grouped-renderer, reading-policy and analytics integration checks, then both Vitest projects. For faster feedback, select a project or specific files:
 
 ```bash
+npm exec -- vitest run --project unit
+npm exec -- vitest run --project serial
 npm exec -- vitest run test/goals.test.ts test/usage.test.ts
 ```
 
 Additional scripts: `npm run test:e2e` targets `test/unified-subagents/e2e` (not every print-mode test); `npm run test:coverage` collects coverage; `npm run bench` and `npm run bench:ab` run performance measurements. Live-provider checks require their own explicit opt-in.
 
-Pi SDK dependencies are externalized so tests and recursively loaded child sessions share native provider registries without repeatedly transforming the SDK. Keep file serialization: nested sessions and Windows worktree cleanup can become unstable under indiscriminate parallelism. A measured full offline run passed **129 files / 2,425 tests**, with **21 skipped**, in about **450 seconds**, versus about **904 seconds** with blanket SDK inlining. These are machine-specific observations, not time guarantees; use at least a ten-minute watchdog for the full suite. Smaller selections are preferable during iteration.
+Vitest isolates files, so each worker pays its own SDK import cost. The `unit` project overlaps that work with up to four workers (one on Windows). The `serial` project runs separately, one file at a time, to protect nested Pi sessions, process deadlines and Git worktree cleanup. Add new timing-sensitive suites to `serialFiles` in `vitest.config.ts`. Pi SDK dependencies stay external so recursively loaded sessions share native provider registries. Allow at least ten minutes for the full suite on slower hosts.
 
 The tests cover grouped rendering, collapsed layouts, expansion, previews, diff colors, session reconstruction, bounded background-task execution and retention, confirmed stop/clear behavior, scroll/follow refresh, titles, automatic and `Ctrl+B` detachment, completion notifications, cleanup, repeat-paste behavior, command registration, persistent/lazy skill loading, fuzzy skill completion, automatic session titles, compact-context handoff, and the interactive question component. Goal tests additionally cover ordinary turns remaining inactive, stale/inactive completion rejection, completion persistence/clearing, child-session exclusion, and native status updates.
 

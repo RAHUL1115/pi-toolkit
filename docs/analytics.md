@@ -1,6 +1,6 @@
 # Local analytics and evidence-backed improvements
 
-Pi Toolkit can collect **local, privacy-minimized tool/skill observations**, import existing Pi JSONL history, and generate review-only improvement proposals. This is observability, not model training, automatic skill rewriting, or a Harness² integration.
+Pi Toolkit can collect **local, privacy-minimized tool/skill observations**, import existing Pi JSONL history, and generate review-only improvement proposals. This is observability, not model training or automatic skill rewriting.
 
 ## Quick start
 
@@ -90,7 +90,7 @@ Live hooks queue at most 2,048 records, defer disk IO, and never return a gating
 
 No token or cost totals are added here. `/ptk-usage` remains the accounting surface and already documents the uncertainty around independently saved child ledgers and parent aggregate usage.
 
-## Improvement workflow and Harness²
+## Improvement workflow
 
 A supported category needs at least three observed tool errors before a deterministic proposal is produced. Each proposal includes evidence event IDs, a narrow hypothesis and an explicit validation plan. Cancellation, permission/authentication denials, unknown exceptions and nonzero command exits do not trigger blanket automatic fixes.
 
@@ -103,8 +103,6 @@ To promote a proposal manually:
 3. Compare a fixed-model baseline against the candidate over repeated trials and held-out tasks.
 4. Use executable task acceptance tests. Check correctness, safety, cost and latency—not just fewer errors.
 5. Retain the baseline on a tie or uncertainty; approve/version a winning change and keep rollback.
-
-[Harness²](https://github.com/google-research/harness2) supplies a related propose–probe–compose optimization method, but ships no Pi adapter or analytics importer. A full adapter and independent evaluation are separate future work. Its default executor/selection behavior should not be copied into the live personal environment. This implementation borrows the evidence-backed review loop, not the research executors, and makes no transferred performance claim.
 
 ## Verification
 

@@ -26,7 +26,7 @@ function setup() {
   const ctx = {
     hasUI: false, ui: { setStatus: vi.fn(), setWidget: vi.fn(), notify: vi.fn() }, cwd: process.cwd(),
     model, modelRegistry: { find: vi.fn((provider, id) => [model, lite].find(candidate => candidate.provider === provider && candidate.id === id)), getAvailable: vi.fn(() => [model, lite]), getAll: vi.fn(() => [model, lite]) },
-    sessionManager: { getSessionId: () => "economy-test", getBranch: () => [] }, getSystemPrompt: () => "parent secret",
+    sessionManager: { getSessionId: () => "bulk-reader-test", getBranch: () => [] }, getSystemPrompt: () => "parent secret",
   } as any;
   cleanups.push(async () => { for (const h of events.get("session_shutdown") ?? []) await h({}, ctx); });
   const call = async (tool: string, params: any) => {

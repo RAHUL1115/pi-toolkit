@@ -30,7 +30,6 @@ Hermes Memory and the MCP adapter are separate extension packages, not Toolkit d
 - `/agents-options`: agent definitions, schedules, settings, and **Workflows** inspector.
 - `/tasks`: background process manager.
 - `/goal`: Goal manager/settings; `/goal <objective>` starts explicit Goal mode.
-- `/economy on|off|stats`: default-on 16 KiB read-content cap; off leaves native reads unchanged. Conditional reading guidance stays identical across toggles, and bulk-reader is available in both modes.
 - `/ptk-usage`: rolling usage dashboard.
 - `/ptk-analytics status|enable|disable|import|report`: [local analytics](analytics.md), failure categories and review-only proposals. Collection is opt-in; enable/disable affects other running processes after reload.
 
@@ -80,7 +79,7 @@ Toolkit's package entrypoint does not automatically remove standalone registrati
 
 Toolkit adds a fixed **Tool reliability policy** to the system prompt on every `before_agent_start`, including background/custom-message turns. It covers path discovery, schema-aware arguments, exact edits, evidence-based bounded recovery, project-pinned dependencies, safe timeout handling, nested failure status, and verification. The source of truth is `pi-toolkit-lib/tool-reliability.ts`.
 
-The policy uses the named `pi-toolkit-tool-reliability` section in normal sessions and appends once when another extension forces an opaque prompt. Its text does not depend on analytics, counters, compact rendering, or economy mode. It applies to sessions that load Toolkit; it does not inject extensions into isolated children or configure external harnesses. It is model guidance, not a retry engine, permission boundary, or fix for tool implementation defects. No commands are intercepted and no automatic retries, installs, or analytics-driven prompt rewrites are introduced.
+The policy uses the named `pi-toolkit-tool-reliability` section in normal sessions and appends once when another extension forces an opaque prompt. Its text does not depend on analytics, counters, compact rendering, or reading activity. It applies to sessions that load Toolkit; it does not inject extensions into isolated children or configure external harnesses. It is model guidance, not a retry engine, permission boundary, or fix for tool implementation defects. No commands are intercepted and no automatic retries, installs, or analytics-driven prompt rewrites are introduced.
 
 Reload Toolkit to activate changed guidance for the next agent run. Finish or intentionally stop active background tasks before `/reload`.
 
@@ -89,7 +88,7 @@ Reload Toolkit to activate changed guidance for the next agent run. Finish or in
 Toolkit's development Pi packages are pinned together to 1.3.0; host-provided Pi packages remain wildcard peers as recommended by Pi's package contract. Older host versions are not the current verification baseline.
 
 - Grouped `codemode` output uses the native rendering-only resolver. It does not replace codemode execution, schemas, exposure, or loadout preparation.
-- Economy guidance and active dollar skills use named `systemPromptOptions.sections`, preserving Pi's structured prompt replay and incremental tool/loadout updates. If another extension explicitly forces an opaque prompt, Toolkit appends to that prompt instead. Clearing skills removes the active-skill section.
+- Always-on [economical reading guidance](unified-subagents/reading-policy.md) and active dollar skills use named `systemPromptOptions.sections`, preserving Pi's structured prompt replay and incremental tool/loadout updates. If another extension explicitly forces an opaque prompt, Toolkit appends to that prompt instead. Clearing skills removes the active-skill section.
 - `before_agent_start` now also runs for idle custom-message turns. Instruction injection applies to both trigger kinds; it does not assume that every event has a user `prompt`.
 - A child-owned inline `tool_call` policy enforces subagent scope for both model-issued calls and nested `ctx.executeTool()` calls, independently of user extension filters. Reconciliation preserves deferred/codemode exposure and `defaultActive: false`; explicit activation of allowed optional tools still works. An active-tool list alone is not an execution boundary. Extension loading and tool scoping are not an operating-system sandbox.
 - Child SDK sessions do not automatically acquire the CLI's built-in MCP, codemode, or tool-search extensions. Toolkit does not silently enable these capabilities as part of this baseline update.
@@ -99,10 +98,10 @@ The integration scripts can also run against an installed Pi rather than the loc
 ```bash
 export PI_CODING_AGENT_HOST_ENTRY=/absolute/path/to/pi-coding-agent/dist/index.js
 node test/grouped-tools.mjs
-node test/economy-integration.mjs
+node test/reading-policy-integration.mjs
 ```
 
-The grouped-renderer script exercises the real loader/resolver chain and startup theme validation. The economy script checks native/structured read results, nested codemode calls, both run-trigger kinds, and incremental system-prompt sections. These are automated SDK/rendering checks, not a claim that every interactive TUI path has been manually exercised.
+The grouped-renderer script exercises the real loader/resolver chain and startup theme validation. The reading-policy script checks unchanged native/structured read results, nested codemode calls, absence of the economy command, both run-trigger kinds, and incremental system-prompt sections. These are automated SDK/rendering checks, not a claim that every interactive TUI path has been manually exercised.
 
 ## Maintenance and verification
 

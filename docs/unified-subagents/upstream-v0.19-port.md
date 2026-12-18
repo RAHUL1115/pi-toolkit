@@ -44,7 +44,7 @@ Source mapping:
 - Existing foreground-first execution, five-minute automatic detachment, manual `Ctrl+B`, background queueing and result delivery.
 - Nested delegation, schedules, resume, custom cwd/worktree subdirectory mapping, transcripts, steering and cancellation.
 - Shared Tasks/Agents Activity surface, suppressed legacy above-editor widget, paired tool results and return navigation.
-- Existing usage accounting and Economy isolated bulk reader, bounded results, one-shot exact-read permits and local savings reporting.
+- Existing usage accounting and isolated bulk reader with bounded results. The former Economy mode has since been replaced by [always-on economical reading guidance](reading-policy.md), without a read cap, permits, toggle or local savings counters.
 
 Workflow children use the same harness resolver. Plain calls can use native harnesses selected by agent definitions or `agent(..., { harness })`, with definition pins taking precedence; schema output and child resume require Pi. Unsupported capabilities fail explicitly rather than silently changing harness. Owned children are hidden from top-level handles, RPC/lifecycle/UI surfaces and concurrency pools; the workflow controls and reports them.
 

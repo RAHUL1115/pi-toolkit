@@ -13,15 +13,18 @@ describe("child session async context", () => {
     expect(inChildSessionContext()).toBe(false);
   });
 
-  it("prevents a child resource load from creating another extension manager", async () => {
-    const pi = new Proxy({}, {
-      get: vi.fn(() => {
-        throw new Error("child extension factory must be a no-op");
-      }),
+  it("limits child resource registration to reading guidance, without another extension manager", async () => {
+    const on = vi.fn();
+    const pi = new Proxy({ on }, {
+      get: (target, property) => {
+        if (property === "on") return target.on;
+        throw new Error(`child extension must not access ${String(property)}`);
+      },
     });
 
     await runInChildSessionContext(async () => {
-      expect(() => subagentsExtension(pi as any)).not.toThrow();
+      expect(subagentsExtension(pi as any)).toBeUndefined();
     });
+    expect(on).toHaveBeenCalledExactlyOnceWith("before_agent_start", expect.any(Function));
   });
 });

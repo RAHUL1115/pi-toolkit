@@ -1,6 +1,6 @@
 import type { Model } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { BULK_READER } from "./economy.js";
+import { BULK_READER } from "./reading-policy.js";
 import { resolveAgentInvocationConfig } from "./invocation-config.js";
 import { describeModel, resolveModel } from "./model-resolver.js";
 import { checkModelScope } from "./model-scope.js";

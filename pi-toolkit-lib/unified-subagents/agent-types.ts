@@ -7,7 +7,7 @@
 
 import { createCodingTools, createReadOnlyTools } from "@earendil-works/pi-coding-agent";
 import { DEFAULT_AGENTS } from "./default-agents.js";
-import { BULK_READER, bulkReaderConfig } from "./economy.js";
+import { BULK_READER, bulkReaderConfig } from "./reading-policy.js";
 import type { AgentConfig } from "./types.js";
 
 /**

@@ -29,7 +29,7 @@ import { inChildSessionContext } from "./child-context.js";
 import { type RpcHandle, registerRpcHandlers } from "./cross-extension-rpc.js";
 import { loadCustomAgents } from "./custom-agents.js";
 import { GroupJoinManager } from "./group-join.js";
-import { BULK_READER, boundBulkResult, registerEconomy } from "./economy.js";
+import { BULK_READER, boundBulkResult, registerReadingPolicy } from "./reading-policy.js";
 import { type HarnessResolution, resolveHarnessInvocation } from "./harness-resolution.js";
 import { isolationParam, resolveJoinMode } from "./invocation-config.js";
 import { describeMention, handleBase, isReservedHandle, parseMention, resolveHandleToType, stripAgentPrefix } from "./mention.js";
@@ -341,11 +341,11 @@ export interface ForegroundAgentController {
 }
 
 export function registerUnifiedSubagents(pi: ExtensionAPI, tasks?: BackgroundTaskController, customStyling = true): ForegroundAgentController | undefined {
+  registerReadingPolicy(pi);
   // Child AgentSessions load normal extensions. Re-entering this extension there
   // would create another manager and leak handlers. Nested orchestration is
   // injected as scoped custom tools by the existing manager instead.
   if (inChildSessionContext()) return;
-  const accountEconomyUsage = registerEconomy(pi);
 
   // ---- Register custom notification renderer ----
   pi.registerMessageRenderer<NotificationDetails>(
@@ -685,7 +685,6 @@ export function registerUnifiedSubagents(pi: ExtensionAPI, tasks?: BackgroundTas
       compactionCount: record.compactionCount,
     });
   }, (_record, usage) => {
-    if (_record.type === BULK_READER) accountEconomyUsage(usage);
     // Every assistant message from every agent — nested included, exactly once.
     // Parked here until a tool result can carry it back to the parent session;
     // see `PendingUsagePool`. Skipped entirely when the feature is off, so no
